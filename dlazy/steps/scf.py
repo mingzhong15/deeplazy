@@ -50,10 +50,13 @@ class SCFStep(Step):
 
     def _prev_step_name(self):
         step_list = self.param.get("steps", [])
-        for i, s in enumerate(step_list):
-            if s.get("name") == self.name and i > 0:
-                return step_list[i - 1]["name"]
-        return None
+        prev_name = None
+        for s in step_list:
+            if s.get("name") == self.name:
+                break
+            if s.get("type") in ("scf", "scf-restart"):
+                prev_name = s.get("name")
+        return prev_name
 
     def _build_prev_h_map(self, work_dir):
         prev_name = self._prev_step_name()
@@ -68,7 +71,7 @@ class SCFStep(Step):
         by_sid = {}
         for f in prev_dir.glob("*/hamiltonians_step*.h5"):
             by_sid.setdefault(f.parent.name, []).append(f)
-        return {sid: str(sorted(files)[-1]) for sid, files in by_sid.items()}
+        return {sid: str(sorted(files, key=utils.natural_key)[-1]) for sid, files in by_sid.items()}
 
     def _prepare(self, check_pred):
         tasks = []
@@ -205,7 +208,7 @@ class SCFStep(Step):
                 sid = f.parent.name
                 if sid in known_sids:
                     by_sid.setdefault(sid, []).append(f)
-        final_h = {sid: str(sorted(files)[-1]) for sid, files in by_sid.items()}
+        final_h = {sid: str(sorted(files, key=utils.natural_key)[-1]) for sid, files in by_sid.items()}
         self.ctx[f"_final_h_{self.name}"] = final_h
         utils.print_progress_bar(len(final_h), len(structures), self.name)
 
