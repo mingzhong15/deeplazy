@@ -101,6 +101,7 @@ class DeepHStep(Step):
     type = "deeph"
     software_section = "infer"
     stdout_file = "infer.out"
+    runner_mode = "single"
 
     def _resolve(self, key):
         val = self.defn.get(key)

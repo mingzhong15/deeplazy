@@ -15,6 +15,10 @@ from .base import Step
 class OLPStep(Step):
     type = "olp"
     software_section = "olp"
+    runner_mode = "parallel"
+
+    def type_alias(self):
+        return "olp"
 
     def prepare(self):
         tasks = []

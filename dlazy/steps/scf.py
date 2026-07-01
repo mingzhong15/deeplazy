@@ -8,7 +8,6 @@ from ..utils import resolve_backward_files
 from . import register_step
 from .base import Step
 
-
 SCF_BACKWARD_FILES = [
     "openmx.std",
     "hamiltonians_step*.h5",
@@ -25,12 +24,16 @@ class SCFStep(Step):
     type = "scf"
     software_section = "fp"
     exportable = True
+    runner_mode = "serial"
 
     def _get_openmx(self, key, default=None):
         return self.defn.get(key, self.param.get("openmx", {}).get(key, default))
 
     def _get_deeph(self, key, default=None):
         return self.mcfg.get("deeph", {}).get(key, default)
+
+    def type_alias(self):
+        return "fp"
 
     def _resolve_deeph_dir(self):
         ctx_dir = self.ctx.get("_deeph_dir")
@@ -215,5 +218,7 @@ class SCFStep(Step):
 
 @register_step("scf-restart")
 class SCFRestartStep(SCFStep):
+    runner_mode = "serial"
+
     def prepare(self):
         return self._prepare(check_pred=True)
