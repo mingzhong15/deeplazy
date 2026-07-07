@@ -181,6 +181,10 @@ class DeepHStep:
                     return []
 
         local_inputs = infer_dir / "inputs"
+        # 重新推理时清理旧的 graph cache，避免 deepx 复用过期数据
+        graph_dir = local_inputs / "graph"
+        if graph_dir.exists():
+            shutil.rmtree(graph_dir, ignore_errors=True)
         local_dft = local_inputs / "dft"
         structures = utils.read_structures(self.param["structures"])
 

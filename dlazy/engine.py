@@ -21,6 +21,7 @@ class Workflow:
         record.record_directory.mkdir(parents=True, exist_ok=True)
 
         self._record_path = base / "record.dlazy"
+        self._cached_structures_hash = None
 
     def _load_record(self):
         if self._record_path.exists():
@@ -28,10 +29,14 @@ class Workflow:
         return {}
 
     def _structures_hash(self):
+        if self._cached_structures_hash is not None:
+            return self._cached_structures_hash
         p = self._resolve_structures_path()
         if not p or not p.exists():
-            return None
-        return hashlib.md5(p.read_bytes()).hexdigest()[:12]
+            self._cached_structures_hash = None
+        else:
+            self._cached_structures_hash = hashlib.md5(p.read_bytes()).hexdigest()[:12]
+        return self._cached_structures_hash
 
     def _resolve_structures_path(self):
         raw = self.param.get("structures")
@@ -153,6 +158,7 @@ class Workflow:
             label = f"{pfx}_{step.name}" if pfx else step.name
             print(f"--- Step {i+1}/{total_steps}: {step.name} (job: {label}) ---")
 
+            print("  preparing...")
             tasks = step.prepare()
             if not tasks:
                 print(f"  Nothing to do for {step.name}")
