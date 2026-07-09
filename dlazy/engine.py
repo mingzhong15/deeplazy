@@ -7,7 +7,7 @@ from pathlib import Path
 from dpdispatcher import Submission
 from dpdispatcher.utils.record import record
 
-from . import config, steps
+from . import config, steps, utils
 
 
 class Workflow:
@@ -47,14 +47,17 @@ class Workflow:
             return p
         return Path(self.param["_base"]) / p
 
-    def _save_phase(self, step_name, phase):
+    def _save_phase(self, step_name, phase, submission_hash=None):
         rec = self._load_record()
-        rec[step_name] = {
+        entry = {
             "time": time.strftime("%Y-%m-%d %H:%M:%S"),
             "structures_file": self.param["structures"],
             "structures_hash": self._structures_hash(),
             "phase": phase,
         }
+        if submission_hash:
+            entry["submission_hash"] = submission_hash
+        rec[step_name] = entry
         self._record_path.write_text(json.dumps(rec, indent=2) + "\n")
 
     def _get_phase(self, step_name):
@@ -99,14 +102,17 @@ class Workflow:
         flags.append(f"#SBATCH --job-name={job_name}")
         self.resources.custom_flags = flags
 
+    def _backward_patterns(self, step_type):
+        if step_type:
+            return (self.mcfg.get(step_type, {}).get("backward_files")
+                    or self.mcfg.get("backward_files"))
+        return self.mcfg.get("backward_files")
+
     def _cleanup_step(self, sub, step_name=None, step_type=None):
         base = Path(self.param["_base"])
         work_dir = Path(self.param["work_dir"])
         tmp_hash = base / "tmp" / sub.submission_hash
-        patterns = None
-        if step_type:
-            patterns = (self.mcfg.get(step_type, {}).get("backward_files")
-                        or self.mcfg.get("backward_files"))
+        patterns = self._backward_patterns(step_type)
 
         if tmp_hash.is_dir():
             for std in tmp_hash.rglob("openmx.std"):
@@ -129,6 +135,73 @@ class Workflow:
             shutil.rmtree(tmp_hash, ignore_errors=True)
 
         record.remove(sub.submission_hash)
+
+    def _recover_from_tmp(self, step_name, submission_hash, step_type):
+        """Recover finished backward files from tmp/<hash>/ to restart/<step>/<sid>/.
+        Only looks at tmp/<submission_hash>/; does not scan tmp/*.
+        Returns the number of structures successfully recovered."""
+        if not submission_hash:
+            return 0
+
+        base = Path(self.param["_base"])
+        work_dir = Path(self.param["work_dir"])
+        tmp_hash = base / "tmp" / submission_hash
+        if not tmp_hash.is_dir():
+            return 0
+
+        patterns = self._backward_patterns(step_type)
+        structures = utils.read_structures(self.param["structures"])
+        recovered = 0
+
+        for sid, _ in structures:
+            step_dst = work_dir / "restart" / step_name / sid
+            # Already has a hamiltonian → already recovered, skip
+            if utils.find_final_hamiltonian(step_dst):
+                continue
+
+            tmp_task_dir = tmp_hash / "restart" / step_name / sid
+            std = tmp_task_dir / "openmx.std"
+            if not std.exists() or not utils.check_finished(std):
+                continue
+
+            step_dst.mkdir(parents=True, exist_ok=True)
+            if patterns:
+                for pat in patterns:
+                    for f in tmp_task_dir.glob(pat):
+                        if (step_dst / f.name).exists():
+                            continue
+                        try:
+                            shutil.move(str(f), str(step_dst / f.name))
+                        except (OSError, shutil.Error) as e:
+                            print(f"  WARNING: failed to move {f.name}: {e}")
+            else:
+                for f in tmp_task_dir.iterdir():
+                    if f.name in ("openmx_in.dat", "hamiltonian_pred.h5"):
+                        continue
+                    if (step_dst / f.name).exists():
+                        continue
+                    try:
+                        shutil.move(str(f), str(step_dst / f.name))
+                    except (OSError, shutil.Error) as e:
+                        print(f"  WARNING: failed to move {f.name}: {e}")
+            recovered += 1
+
+        return recovered
+
+    def _fresh_submit(self, sub, step_name):
+        """Generate + upload + mark submitted. Used for both first-run and
+        recovery-fallback when the submission JSON has gone missing."""
+        sub.generate_jobs()
+        sub.update_submission_state()
+        if not sub.check_all_finished():
+            sub.upload_jobs()
+            sub.handle_unexpected_submission_state()
+            self._save_phase(step_name, "01.submitted", submission_hash=sub.submission_hash)
+            sub.submission_to_json()
+            time.sleep(1)
+            sub.update_submission_state()
+            sub.check_all_finished()
+            sub.handle_unexpected_submission_state()
 
     def run(self, step_filter=None, dry_run=False):
         name = self.param.get("name", "workflow")
@@ -158,12 +231,31 @@ class Workflow:
             label = f"{pfx}_{step.name}" if pfx else step.name
             print(f"--- Step {i+1}/{total_steps}: {step.name} (job: {label}) ---")
 
+            # --- Unified tmp recovery entry (before prepare) ---
+            # Recorded hash is reliable even when dpdispatcher's own
+            # submission_hash serializes to null in its JSON.
+            entry = self._load_record().get(defn["name"], {})
+            recorded_hash = entry.get("submission_hash") if isinstance(entry, dict) else None
+            if recorded_hash:
+                n = self._recover_from_tmp(step.name, recorded_hash, defn.get("type"))
+                if n > 0:
+                    print(f"  recovered {n} structures from tmp/")
+
+            # --step forces re-run of an already-collected step: reset phase
+            if step_filter and phase == "02.collected":
+                phase = None
+
             print("  preparing...")
             tasks = step.prepare()
             if not tasks:
                 print(f"  Nothing to do for {step.name}")
                 step.collect()
                 self._save_phase(step.name, "02.collected")
+                if defn.get("type") in ("scf", "scf-restart"):
+                    from .exporter import export_step_dataset
+                    export_step_dataset(step.name,
+                        structures_file=self.param["structures"],
+                        work_dir=work_dir)
                 continue
 
             print(f"  Tasks: {len(tasks)}")
@@ -198,24 +290,8 @@ class Workflow:
                 task_list=tasks,
             )
 
-            if phase in (None, "00.prepared"):
-                sub.generate_jobs()
-                sub.update_submission_state()
-
-                if not sub.check_all_finished():
-                    sub.upload_jobs()
-                    sub.handle_unexpected_submission_state()
-                    self._save_phase(step.name, "01.submitted")
-                    sub.submission_to_json()
-                    time.sleep(1)
-                    sub.update_submission_state()
-                    sub.check_all_finished()
-                    sub.handle_unexpected_submission_state()
-
-            elif phase == "01.submitted":
-                sub.try_recover_from_json()
-                sub.update_submission_state()
-                sub.handle_unexpected_submission_state()
+            if phase in (None, "00.prepared", "01.submitted"):
+                self._fresh_submit(sub, step.name)
 
             total_jobs = len(sub.belonging_jobs)
             check_interval = 30
@@ -243,21 +319,32 @@ class Workflow:
 
             print()
             sub.handle_unexpected_submission_state()
+            download_ok = True
             try:
                 sub.try_download_result()
             except FileNotFoundError:
                 print(f"  WARNING: some .h5 missing (SCF not converged for some structures)")
-            sub.submission_to_json()
-            self._cleanup_step(sub, step.name, defn.get("type"))
-            sub.clean_jobs()
-            step.collect()
-            self._save_phase(step.name, "02.collected")
+                download_ok = False
 
-            if defn.get("type") in ("scf", "scf-restart"):
-                from .exporter import export_step_dataset
-                export_step_dataset(step.name,
-                    structures_file=self.param["structures"],
-                    work_dir=work_dir)
+            if download_ok:
+                sub.submission_to_json()
+                self._cleanup_step(sub, step.name, defn.get("type"))
+                sub.clean_jobs()
+                step.collect()
+                self._save_phase(step.name, "02.collected")
+
+                if defn.get("type") in ("scf", "scf-restart"):
+                    from .exporter import export_step_dataset
+                    export_step_dataset(step.name,
+                        structures_file=self.param["structures"],
+                        work_dir=work_dir)
+            else:
+                # Download failed: keep tmp intact (do NOT call cleanup_step
+                # or clean_jobs, both rmtree tmp). Preserve "01.submitted" +
+                # hash so next run's recovery entry can salvage from tmp.
+                print(f"  download failed; keeping tmp for next-run recovery")
+                self._save_phase(step.name, "01.submitted",
+                                 submission_hash=sub.submission_hash)
 
         if not step_filter and not dry_run:
             from .exporter import package_datasets
