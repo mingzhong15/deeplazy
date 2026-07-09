@@ -189,27 +189,47 @@ class DeepHStep:
         structures = utils.read_structures(self.param["structures"])
 
         local_inputs.mkdir(parents=True, exist_ok=True)
+        local_dft.mkdir(parents=True, exist_ok=True)
 
-        tmp = local_dft.parent / ".dft_tmp"
-        shutil.rmtree(tmp, ignore_errors=True)
-        tmp.mkdir(parents=True)
+        # Idempotent build: only materialize per-sid dirs that lack any of
+        # the required files. Existing complete dirs are reused as-is.
+        required_files = ("POSCAR", "overlap.h5", "info.json", "hamiltonian.h5")
+        inp = self._resolve("inputs_dir")
 
         built = 0
+        n_reused = 0
         for sid, poscar in structures:
-            struct_dir = tmp / sid
+            struct_dir = local_dft / sid
+
+            if all((struct_dir / n).exists() for n in required_files):
+                n_reused += 1
+                continue
 
             olp_dir = work_dir / "restart" / "olp" / sid
-            if not (olp_dir / "overlap.h5").exists():
+            has_olp = (olp_dir / "overlap.h5").exists()
+            if not has_olp and inp:
+                has_olp = (Path(inp) / sid / "overlap.h5").exists()
+            if not has_olp:
                 print(f"  WARNING: no OLP output for {sid}, skipping inference input")
                 continue
 
             struct_dir.mkdir(parents=True, exist_ok=True)
-            (struct_dir / "POSCAR").symlink_to(Path(poscar).resolve())
+
+            poscar_link = struct_dir / "POSCAR"
+            if not poscar_link.exists():
+                poscar_link.symlink_to(Path(poscar).resolve())
 
             for name in ("overlap.h5", "info.json"):
+                target = struct_dir / name
+                if target.exists():
+                    continue
                 src = olp_dir / name
+                if not src.exists() and inp:
+                    alt = Path(inp) / sid / name
+                    if alt.exists():
+                        src = alt
                 if src.exists():
-                    (struct_dir / name).symlink_to(src)
+                    target.symlink_to(src)
 
             ham_path = struct_dir / "hamiltonian.h5"
             if not ham_path.exists() and (struct_dir / "overlap.h5").exists():
@@ -226,23 +246,7 @@ class DeepHStep:
 
             built += 1
 
-        inp = self._resolve("inputs_dir")
-        if inp:
-            for sid, _ in structures:
-                for name in ("overlap.h5", "info.json"):
-                    target = tmp / sid / name
-                    if not target.exists():
-                        alt = Path(inp) / sid / name
-                        if alt.exists():
-                            target.symlink_to(alt)
-
-        shutil.rmtree(local_dft, ignore_errors=True)
-        local_dft.mkdir(parents=True, exist_ok=True)
-        for d in tmp.iterdir():
-            d.rename(local_dft / d.name)
-        shutil.rmtree(tmp, ignore_errors=True)
-
-        print(f"  build inputs: {local_dft} ({built} structures)")
+        print(f"  build inputs: {local_dft} ({built} built, {n_reused} reused)")
 
         model_dir = self._resolve("model")
         if model_dir is None:
