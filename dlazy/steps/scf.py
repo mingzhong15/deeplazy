@@ -56,15 +56,27 @@ class SCFStep:
         candidates.append(str(outputs_base))
         return dlazy_config.find_latest_deeph_dir(candidates)
 
-    def _find_prev_hamiltonian(self, work_dir, sid):
-        restart = Path(work_dir) / "restart"
-        if not restart.is_dir():
-            return None
-        prev_dirs = sorted(d for d in restart.iterdir() if d.is_dir() and d.name < self.name)
-        if not prev_dirs:
-            return None
-        h = utils.find_final_hamiltonian(prev_dirs[-1] / sid)
-        return h
+    def _prev_step_name(self):
+        step_list = self.param.get("steps", [])
+        for i, s in enumerate(step_list):
+            if s.get("name") == self.name and i > 0:
+                return step_list[i - 1]["name"]
+        return None
+
+    def _build_prev_h_map(self, work_dir):
+        prev_name = self._prev_step_name()
+        if not prev_name:
+            return {}
+        ctx_key = f"_final_h_{prev_name}"
+        if ctx_key in self.ctx:
+            return self.ctx[ctx_key]
+        prev_dir = Path(work_dir) / "restart" / prev_name
+        if not prev_dir.is_dir():
+            return {}
+        by_sid = {}
+        for f in prev_dir.glob("*/hamiltonians_step*.h5"):
+            by_sid.setdefault(f.parent.name, []).append(f)
+        return {sid: str(sorted(files)[-1]) for sid, files in by_sid.items()}
 
     def _prepare(self, check_pred):
         tasks = []
@@ -80,7 +92,9 @@ class SCFStep:
         gen = Gen(data_path=data_path) if Gen and data_path else None
 
         structures = utils.read_structures(self.param["structures"])
-        prev_results = self.ctx.get("_final_h")
+
+        init_source = self.defn.get("init_from", "deeph")
+        prev_h_map = self._build_prev_h_map(work_dir) if init_source == "prev" else {}
 
         total = len(structures)
         done = 0
@@ -94,7 +108,6 @@ class SCFStep:
             step_dir.mkdir(parents=True, exist_ok=True)
 
             pred_link = step_dir / "hamiltonian_pred.h5"
-            init_source = self.defn.get("init_from", "deeph")
 
             std_path = step_dir / "openmx.std"
             if utils.check_finished(std_path):
@@ -159,11 +172,7 @@ class SCFStep:
                         n_link += 1
 
             elif init_source == "prev":
-                src_path = None
-                if prev_results:
-                    src_path = prev_results.get(sid)
-                if not src_path or not Path(src_path).exists():
-                    src_path = self._find_prev_hamiltonian(work_dir, sid)
+                src_path = prev_h_map.get(sid)
                 if src_path and Path(src_path).exists():
                     if pred_link.is_symlink() or pred_link.exists():
                         pred_link.unlink()
@@ -196,13 +205,15 @@ class SCFStep:
     def collect(self):
         work_dir = Path(self.param["work_dir"])
         structures = utils.read_structures(self.param["structures"])
-        final_h = {}
-        for sid, _ in structures:
-            step_dir = work_dir / "restart" / self.name / sid
-            h = utils.find_final_hamiltonian(step_dir)
-            if h:
-                final_h[sid] = h
-        self.ctx["_final_h"] = final_h
+        known_sids = {sid for sid, _ in structures}
+        step_dir = work_dir / "restart" / self.name
+        by_sid = {}
+        if step_dir.is_dir():
+            for f in step_dir.glob("*/hamiltonians_step*.h5"):
+                sid = f.parent.name
+                if sid in known_sids:
+                    by_sid.setdefault(sid, []).append(f)
+        final_h = {sid: str(sorted(files)[-1]) for sid, files in by_sid.items()}
         self.ctx[f"_final_h_{self.name}"] = final_h
         utils.print_progress_bar(len(final_h), len(structures), self.name)
 
