@@ -139,6 +139,11 @@ class DeepHStep:
         deeph = self.mcfg.get("infer", {})
         executable = deeph.get("executable", "deepx")
 
+        if "/" in executable and not Path(executable).is_file():
+            raise FileNotFoundError(
+                f"infer: executable not found: {executable}"
+            )
+
         infer_dir = work_dir / "inference"
         outputs_dir = infer_dir / "outputs"
         outputs_dir.mkdir(parents=True, exist_ok=True)
@@ -260,8 +265,16 @@ class DeepHStep:
 
         forward = ["_infer.toml"]
 
+        cmd = f"{executable} _infer.toml" if Path(executable).name.startswith("deeph") \
+            else f"{executable} infer _infer.toml"
+
+        env = deeph.get("env", {})
+        if env:
+            exports = " && ".join(f'export {k}="{v}"' for k, v in env.items())
+            cmd = f"{exports} && {cmd}"
+
         tasks = [Task(
-            command=f"{executable} infer _infer.toml",
+            command=cmd,
             task_work_path=".",
             forward_files=forward,
             backward_files=resolve_backward_files(self.mcfg, "infer", INFER_BACKWARD_FILES),
