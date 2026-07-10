@@ -65,11 +65,13 @@ def export_step_dataset(step_name, *, structures_file, work_dir, discover_all=Fa
             out_dir.mkdir(parents=True, exist_ok=True)
             shutil.copy2(poscar_path, out_dir / "POSCAR")
             shutil.copy2(h, ham_dst)
-            info_src = olp_src / sid / "info.json"
-            if info_src.exists():
-                shutil.copy2(info_src, out_dir / "info.json")
-            else:
-                _write_minimal_info(out_dir / "info.json")
+
+        info_dst = out_dir / "info.json"
+        info_src = olp_src / sid / "info.json"
+        if info_src.exists():
+            shutil.copy2(info_src, info_dst)
+        elif not info_dst.exists():
+            _write_minimal_info(info_dst)
 
         if olp_src_file.exists():
             shutil.copy2(olp_src_file, olp_dst)
@@ -83,7 +85,6 @@ def export_step_dataset(step_name, *, structures_file, work_dir, discover_all=Fa
     if missed_olp:
         print(f"  [export] WARNING: {missed_olp} structures missing overlap.h5")
     if exported:
-        _write_features_json(ds_dir, structures)
         print(f"  [export] {step_name}: {exported} structures")
 
     return exported
@@ -123,35 +124,3 @@ def _write_minimal_info(path):
                                  "orthogonal_basis": False, "spinful": False}) + "\n")
 
 
-def _write_features_json(dataset_dir, structures):
-    first = None
-    for sid, _ in structures:
-        info = dataset_dir / sid / "info.json"
-        if info.exists():
-            first = info
-            break
-
-    elem_map = {}
-    orb_types = []
-    spinful = False
-    if first:
-        data = json.loads(first.read_text())
-        elem_map = data.get("elements_orbital_map", {})
-        for v in elem_map.values():
-            if isinstance(v, list):
-                orb_types = v
-                break
-        spinful = data.get("spinful", False)
-
-    sids = sorted(d.name for d in dataset_dir.iterdir() if d.is_dir())
-    features = {
-        "_ready_to_be_used": True,
-        "all_dft_data_num": len(sids),
-        "all_dft_dirname": sids,
-        "elements_orbital_map": elem_map or {"Al": [0, 0, 1, 1, 2]},
-        "common_orbital_types": orb_types or [0, 0, 1, 1, 2],
-        "common_orbital_num": len(orb_types) or 5,
-        "spinful": spinful,
-        "common_fitting_num": 0,
-    }
-    (dataset_dir / "features.json").write_text(json.dumps(features, indent=2) + "\n")
