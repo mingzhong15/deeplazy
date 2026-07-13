@@ -30,9 +30,9 @@ def load_machine(path):
     resources = Resources.load_from_dict(cfg["resources"])
 
     mcfg = {}
-    for section in ("olp", "infer", "fp"):
+    for section in ("olp", "infer", "fp", "aims"):
         sec = dict(cfg.get(section, {}))
-        for key in ("executable", "data_path", "infer_toml"):
+        for key in ("executable", "data_path", "species_defaults", "infer_toml"):
             if key in sec:
                 sec[key] = str((base / sec[key]).resolve())
         mcfg[section] = sec
@@ -62,3 +62,20 @@ def resolve_openmx_generator():
     except ImportError:
         Gen = None
     return Gen
+
+
+def resolve_aims_generator():
+    try:
+        from dlazy.aims_generator import AimsGenerator as Gen
+    except ImportError:
+        Gen = None
+    return Gen
+
+
+def resolve_generator(name):
+    """Resolve a calculator generator class by name (e.g. 'openmx', 'aims')."""
+    if name == "openmx":
+        return resolve_openmx_generator()
+    if name == "aims":
+        return resolve_aims_generator()
+    return None

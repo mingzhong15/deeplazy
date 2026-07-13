@@ -6,6 +6,7 @@ from .. import config as dlazy_config
 from .. import utils
 from ..utils import resolve_backward_files
 from . import register_step
+from .base import Step
 
 
 SCF_BACKWARD_FILES = [
@@ -20,22 +21,13 @@ SCF_BACKWARD_FILES = [
 
 
 @register_step("scf")
-class SCFStep:
-    name: str = ""
-    type: str = "scf"
-
-    def __init__(self, defn, param, mcfg, ctx):
-        self.defn = defn
-        self.param = param
-        self.mcfg = mcfg
-        self.ctx = ctx
-        self.name = defn["name"]
+class SCFStep(Step):
+    type = "scf"
+    software_section = "fp"
+    exportable = True
 
     def _get_openmx(self, key, default=None):
         return self.defn.get(key, self.param.get("openmx", {}).get(key, default))
-
-    def _get_software(self, key, default=None):
-        return self.mcfg.get("fp", {}).get(key, default)
 
     def _get_deeph(self, key, default=None):
         return self.mcfg.get("deeph", {}).get(key, default)

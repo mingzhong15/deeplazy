@@ -8,6 +8,7 @@ import numpy as np
 from dpdispatcher import Task
 
 from . import register_step
+from .base import Step
 from .. import config
 from .. import utils
 from ..utils import resolve_backward_files
@@ -96,16 +97,10 @@ def generate_infer_toml(*, inputs_dir, outputs_dir, model_dir,
 # ── Step ──────────────────────────────────────────────────────────────────────
 
 @register_step("deeph")
-class DeepHStep:
-    name: str = ""
-    type: str = "deeph"
-
-    def __init__(self, defn, param, mcfg, ctx):
-        self.defn = defn
-        self.param = param
-        self.mcfg = mcfg
-        self.ctx = ctx
-        self.name = defn["name"]
+class DeepHStep(Step):
+    type = "deeph"
+    software_section = "infer"
+    stdout_file = "infer.out"
 
     def _resolve(self, key):
         val = self.defn.get(key)

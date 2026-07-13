@@ -8,22 +8,13 @@ from .. import config as dlazy_config
 from .. import utils
 from ..utils import resolve_backward_files
 from . import register_step
+from .base import Step
 
 
 @register_step("olp")
-class OLPStep:
-    name: str = ""
-    type: str = "olp"
-
-    def __init__(self, defn, param, mcfg, ctx):
-        self.defn = defn
-        self.param = param
-        self.mcfg = mcfg
-        self.ctx = ctx
-        self.name = defn["name"]
-
-    def _get_software(self, key, default=None):
-        return self.mcfg.get("olp", {}).get(key, default)
+class OLPStep(Step):
+    type = "olp"
+    software_section = "olp"
 
     def prepare(self):
         tasks = []

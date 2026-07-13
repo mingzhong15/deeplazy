@@ -1,0 +1,19 @@
+{
+  "name": "al_aims_test",
+  "structures": "structures-300K.txt",
+  "work_dir": "datasets/al",
+  "fp_engine": "aims",
+  "aims": {
+    "basis_set": "tight",
+    "functional": "PBE",
+    "sc_iter_limit": 300,
+    "sc_accuracy_rho": "1E-2",
+    "output": "rs_matrices"
+  },
+  "steps": [
+    {
+      "name": "scf",
+      "type": "scf"
+    }
+  ]
+}

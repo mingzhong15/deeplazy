@@ -85,7 +85,8 @@ class Workflow:
                 continue
             if sn not in rec:
                 continue
-            if defn.get("type") not in ("scf", "scf-restart"):
+            step = steps.create_step(defn, self.param, self.mcfg, self.ctx)
+            if not step.exportable:
                 continue
             print(f"--- Export: {sn} ---")
             export_step_dataset(sn, structures_file=self.param["structures"],
@@ -102,20 +103,20 @@ class Workflow:
         flags.append(f"#SBATCH --job-name={job_name}")
         self.resources.custom_flags = flags
 
-    def _backward_patterns(self, step_type):
-        if step_type:
-            return (self.mcfg.get(step_type, {}).get("backward_files")
+    def _backward_patterns(self, section):
+        if section:
+            return (self.mcfg.get(section, {}).get("backward_files")
                     or self.mcfg.get("backward_files"))
         return self.mcfg.get("backward_files")
 
-    def _cleanup_step(self, sub, step_name=None, step_type=None):
+    def _cleanup_step(self, sub, step):
         base = Path(self.param["_base"])
         work_dir = Path(self.param["work_dir"])
         tmp_hash = base / "tmp" / sub.submission_hash
-        patterns = self._backward_patterns(step_type)
+        patterns = self._backward_patterns(step.software_section)
 
         if tmp_hash.is_dir():
-            for std in tmp_hash.rglob("openmx.std"):
+            for std in tmp_hash.rglob(step.stdout_file):
                 task_dir = std.parent
                 rel = task_dir.relative_to(tmp_hash)
                 dst = work_dir / rel
@@ -127,16 +128,16 @@ class Workflow:
                             shutil.move(str(f), str(dst / f.name))
                 else:
                     for f in task_dir.iterdir():
-                        if f.name == "openmx.std":
+                        if f.name == step.stdout_file:
                             continue
-                        if f.name in ("openmx_in.dat", "hamiltonian_pred.h5"):
+                        if f.name in step.skip_on_cleanup:
                             continue
                         shutil.move(str(f), str(dst / f.name))
             shutil.rmtree(tmp_hash, ignore_errors=True)
 
         record.remove(sub.submission_hash)
 
-    def _recover_from_tmp(self, step_name, submission_hash, step_type):
+    def _recover_from_tmp(self, step, submission_hash):
         """Recover finished backward files from tmp/<hash>/ to restart/<step>/<sid>/.
         Only looks at tmp/<submission_hash>/; does not scan tmp/*.
         Returns the number of structures successfully recovered."""
@@ -149,19 +150,19 @@ class Workflow:
         if not tmp_hash.is_dir():
             return 0
 
-        patterns = self._backward_patterns(step_type)
+        patterns = self._backward_patterns(step.software_section)
         structures = utils.read_structures(self.param["structures"])
         recovered = 0
 
         for sid, _ in structures:
-            step_dst = work_dir / "restart" / step_name / sid
+            step_dst = work_dir / "restart" / step.name / sid
             # Already has a hamiltonian → already recovered, skip
             if utils.find_final_hamiltonian(step_dst):
                 continue
 
-            tmp_task_dir = tmp_hash / "restart" / step_name / sid
-            std = tmp_task_dir / "openmx.std"
-            if not std.exists() or not utils.check_finished(std):
+            tmp_task_dir = tmp_hash / "restart" / step.name / sid
+            std = tmp_task_dir / step.stdout_file
+            if not std.exists() or not utils.check_finished(std, marker=step.completion_marker):
                 continue
 
             step_dst.mkdir(parents=True, exist_ok=True)
@@ -176,7 +177,7 @@ class Workflow:
                             print(f"  WARNING: failed to move {f.name}: {e}")
             else:
                 for f in tmp_task_dir.iterdir():
-                    if f.name in ("openmx_in.dat", "hamiltonian_pred.h5"):
+                    if f.name in step.skip_on_cleanup:
                         continue
                     if (step_dst / f.name).exists():
                         continue
@@ -237,7 +238,7 @@ class Workflow:
             entry = self._load_record().get(defn["name"], {})
             recorded_hash = entry.get("submission_hash") if isinstance(entry, dict) else None
             if recorded_hash:
-                n = self._recover_from_tmp(step.name, recorded_hash, defn.get("type"))
+                n = self._recover_from_tmp(step, recorded_hash)
                 if n > 0:
                     print(f"  recovered {n} structures from tmp/")
 
@@ -251,7 +252,7 @@ class Workflow:
                 print(f"  Nothing to do for {step.name}")
                 step.collect()
                 self._save_phase(step.name, "02.collected")
-                if defn.get("type") in ("scf", "scf-restart"):
+                if step.exportable:
                     from .exporter import export_step_dataset
                     export_step_dataset(step.name,
                         structures_file=self.param["structures"],
@@ -328,12 +329,12 @@ class Workflow:
 
             if download_ok:
                 sub.submission_to_json()
-                self._cleanup_step(sub, step.name, defn.get("type"))
+                self._cleanup_step(sub, step)
                 sub.clean_jobs()
                 step.collect()
                 self._save_phase(step.name, "02.collected")
 
-                if defn.get("type") in ("scf", "scf-restart"):
+                if step.exportable:
                     from .exporter import export_step_dataset
                     export_step_dataset(step.name,
                         structures_file=self.param["structures"],

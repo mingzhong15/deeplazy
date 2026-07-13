@@ -28,13 +28,14 @@ def find_final_hamiltonian(work_dir):
     return str(step_files[-1]) if step_files else None
 
 
-def check_finished(std_path):
-    """Check if an OpenMX calculation finished normally."""
+def check_finished(std_path, marker="normally finished"):
+    """Check if a calculation finished normally by looking for `marker`
+    in the stdout file. Defaults to OpenMX's "normally finished"."""
     p = Path(std_path)
     if not p.exists():
         return False
     text = p.read_text()
-    return "normally finished" in text
+    return marker in text
 
 
 def extract_scf_criterion(val):
@@ -59,9 +60,14 @@ def update_progress(done, total, label, width=30):
     sys.stdout.flush()
 
 
-def make_mpi_cmd(template, exe, cpus):
+def make_mpi_cmd(template, exe, cpus, input_file=None, stdout_file="openmx.std"):
+    """Build an MPI command line. If input_file is None the executable is
+    invoked without an input argument (e.g. FHI-aims reads control.in from
+    the current directory)."""
     cmd = template.replace("{cpus}", str(cpus))
-    return f"{cmd} {exe} openmx_in.dat > openmx.std"
+    if input_file:
+        return f"{cmd} {exe} {input_file} > {stdout_file}"
+    return f"{cmd} {exe} > {stdout_file}"
 
 
 def resolve_backward_files(mcfg, step_type, defaults):
