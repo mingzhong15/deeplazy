@@ -88,4 +88,6 @@ def test_read_structures_parses_relative_paths():
 
 def test_make_mpi_cmd_substitutes_cpus():
     cmd = utils.make_mpi_cmd("mpirun -np {cpus}", "openmx", 24)
+    assert cmd == "mpirun -np 24 openmx > openmx.std"
+    cmd = utils.make_mpi_cmd("mpirun -np {cpus}", "openmx", 24, input_file="openmx_in.dat")
     assert cmd == "mpirun -np 24 openmx openmx_in.dat > openmx.std"

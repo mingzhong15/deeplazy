@@ -28,10 +28,10 @@ def test_step_runner_modes_declared():
 
 
 def test_step_produces_dataset_flags():
-    assert OLPStep.produces_dataset is False
-    assert SCFStep.produces_dataset is True
-    assert SCFRestartStep.produces_dataset is True
-    assert DeepHStep.produces_dataset is False
+    assert OLPStep.exportable is False
+    assert SCFStep.exportable is True
+    assert SCFRestartStep.exportable is True
+    assert DeepHStep.exportable is False
 
 
 def test_step_type_alias():
