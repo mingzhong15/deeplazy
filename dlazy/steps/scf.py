@@ -130,7 +130,11 @@ class SCFStep(Step):
                              max_mixing_weight=inp.openmx_defaults.get("max_mixing_weight", 0.8),
                              detailed_output=inp.openmx_defaults.get("detailed_output", False),
                              step1_mix_h=inp.openmx_defaults.get("step1_mix_h", False),
-                             step_output=self._get_openmx("step_output"))
+                             step_output=self._get_openmx("step_output"),
+                             gauge_align_edm=self._get_openmx("gauge_align_edm", False),
+                             force_component=self._get_openmx("force_component", False),
+                             hs_fileout=self._get_openmx("hs_fileout", True),
+                             kgrid=self._get_openmx("kgrid", None))
                 if inp_path.exists() and "scf.OverlapOnly" not in inp_path.read_text():
                     with open(inp_path, "a") as f:
                         f.write("scf.OverlapOnly     Off\n")

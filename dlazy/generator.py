@@ -268,7 +268,9 @@ class OpenMXGenerator:
                  mixing_history=30, startpulay=3,
                  init_mixing_weight=0.3, max_mixing_weight=0.8,
                  detailed_output=False, step1_mix_h=False,
-                 step_output=None):
+                 step_output=None,
+                 gauge_align_edm=False, force_component=False,
+                 hs_fileout=True, kgrid=None):
         with open(poscar_path) as f:
             poscar_content = f.read()
 
@@ -281,7 +283,10 @@ class OpenMXGenerator:
 
         kpts = GenOpenMXKpoints(info['poscar_spec'])
         kpts.auto_mp(80)
-        kgrid = kpts.out()
+        kg_out = kpts.out()
+        if kgrid is not None:
+            kg_out = {'kpts': [int(kgrid[0]), int(kgrid[1]), int(kgrid[2])]}
+        kgrid = kg_out
 
         kpts = GenOpenMXKpoints(info['poscar_spec'])
         kpts.auto_path_bulk(20)
@@ -340,6 +345,7 @@ class OpenMXGenerator:
             'BAND': True,
             'Band_Nkpath': str(len(kpath_lines)),
             'Block_Band_kpath': "\n".join(kpath_lines),
+            'HS_fileout': 'On' if hs_fileout else 'Off',
         }
 
         os.makedirs(output_dir, exist_ok=True)
@@ -359,6 +365,10 @@ class OpenMXGenerator:
             extra.append("scf.DetailedOutput     Off")
         if step1_mix_h:
             extra.append("scf.Step1MixH     On")
+        if gauge_align_edm:
+            extra.append("scf.GaugeAlignEDM     On")
+        if force_component:
+            extra.append("scf.ForceComponent     On")
         if extra:
             extra_block = "\n".join(extra) + "\n"
             marker = "MD.Type"

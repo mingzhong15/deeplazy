@@ -101,6 +101,28 @@ Massive mode: just set `"mode": "massive"`. Step definitions stay the same; dlaz
 | `scf` | Self-consistent field | `scf_criterion`, `init_from` (`deeph`/`prev`/`none`), `startpulay`, `mixing_history`, `max_iter` |
 | `scf-restart` | SCF requiring existing prediction | Same as `scf`; errors if DeepH prediction missing |
 
+#### openmx-deeph force keywords (SCF steps)
+
+Per-step (or `openmx`-level) options that control openmx-deeph specific
+keywords in the rendered `openmx_in.dat`. All default to off / unchanged
+behavior, so existing param files keep working:
+
+| Option | Renders | Purpose |
+|--------|---------|---------|
+| `gauge_align_edm` | `scf.GaugeAlignEDM On` | EDM gauge correction for forces from a DeepH-initialized 1-step SCF |
+| `force_component` | `scf.ForceComponent On` | per-atom force components in `openmx.out` (`<coordinates.forces>` block) |
+| `hs_fileout` | `HS.fileout Off/On` | skip `.scfout` writing for force-only steps (default `true` = unchanged) |
+| `kgrid` | `scf.Kgrid n1 n2 n3` | explicit k-mesh override (e.g. `[9, 9, 1]`); default keeps the auto `auto_mp(80)` grid |
+
+Example — a DeepH 1-step force evaluation with gauge correction and a
+k-mesh pinned to the training-label mesh:
+
+```json
+{ "name": "diag", "type": "scf-restart", "scf_criterion": 1e-6,
+  "max_iter": 1, "step1_mix_h": true, "init_from": "deeph",
+  "gauge_align_edm": true, "force_component": true, "kgrid": [9, 9, 1] }
+```
+
 ### Structures file
 
 A text file listing POSCAR paths, one per line:
