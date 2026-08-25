@@ -180,7 +180,10 @@ class SCFStep(Step):
 
         Gen = dlazy_config.resolve_openmx_generator()
         data_path = self._get_software("data_path")
-        gen = Gen(data_path=data_path) if Gen and data_path else None
+        gen = (Gen(data_path=data_path,
+                   niggli=self._get_openmx("poscar_niggli", True),
+                   prim=self._get_openmx("poscar_prim", True))
+               if Gen and data_path else None)
 
         structures = utils.read_structures(self.param["structures"])
         init_source = self.defn.get("init_from", "deeph")

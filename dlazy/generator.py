@@ -254,6 +254,13 @@ class GetElementsConf:
 
 class OpenMXGenerator:
     def __init__(self, data_path, niggli=True, prim=True):
+        """niggli/prim control ParsePoscar regularize_structure: with the
+        defaults (True/True) symmetric input structures get standardized to
+        the conventional setting, which can CHANGE basis, origin, atom order
+        and even the supercell tiling (e.g. 5x5 -> sqrt5xsqrt5 rotated).
+        Callers that need the rendered openmx_in.dat to match the input
+        POSCAR bit-for-bit (graph/overlap consistency) should pass
+        niggli=False, prim=False."""
         self.data_path = data_path
         self.poscar_conf = {"niggli": niggli, "prim": prim}
         self._script_dir = Path(__file__).parent / "static"

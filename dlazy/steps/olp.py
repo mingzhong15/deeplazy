@@ -63,7 +63,11 @@ class OLPStep(Step):
 
         Gen = dlazy_config.resolve_openmx_generator()
         data_path = self._get_software("data_path")
-        gen = Gen(data_path=data_path) if Gen and data_path else None
+        _ox = self.param.get("openmx", {})
+        gen = (Gen(data_path=data_path,
+                   niggli=self.defn.get("poscar_niggli", _ox.get("poscar_niggli", True)),
+                   prim=self.defn.get("poscar_prim", _ox.get("poscar_prim", True)))
+               if Gen and data_path else None)
 
         structures = utils.read_structures(self.param["structures"])
         sid_filter = self.ctx.get("_sid_filter")

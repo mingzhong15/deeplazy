@@ -113,6 +113,16 @@ behavior, so existing param files keep working:
 | `force_component` | `scf.ForceComponent On` | per-atom force components in `openmx.out` (`<coordinates.forces>` block) |
 | `hs_fileout` | `HS.fileout Off/On` | skip `.scfout` writing for force-only steps (default `true` = unchanged) |
 | `kgrid` | `scf.Kgrid n1 n2 n3` | explicit k-mesh override (e.g. `[9, 9, 1]`); default keeps the auto `auto_mp(80)` grid |
+| `poscar_niggli` | niggli reduction on/off | default `true`; disable to keep the input basis |
+| `poscar_prim` | primitive refinement on/off | default `true`; disable to keep the input cell, origin and atom order |
+
+`poscar_niggli`/`poscar_prim` matter when the input POSCAR is already in the
+geometry you want OpenMX to run: for symmetric structures the default
+regularization (niggli + `get_refined_structure`) can change basis, origin,
+atom order and even the supercell tiling (e.g. a 5x5 hexagonal supercell may
+come back as the sqrt5xsqrt5 rotated cell with mirrored z). If another tool
+builds a graph from the input POSCAR (e.g. DeepH inference inputs), the
+rendered `openmx_in.dat` must match it exactly — set both flags to `false`.
 
 Example — a DeepH 1-step force evaluation with gauge correction and a
 k-mesh pinned to the training-label mesh:
