@@ -1,5 +1,10 @@
 __version__ = "0.1.0"
 
+# Install the lightweight dpdispatcher.contexts loader *before* anything
+# imports dpdispatcher, so the heavy paramiko/tqdm/requests contexts are
+# skipped. See dlazy/_dppatch.py for details.
+from . import _dppatch  # noqa: F401
+
 __all__ = ["Workflow"]
 
 

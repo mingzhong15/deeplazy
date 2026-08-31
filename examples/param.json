@@ -1,5 +1,5 @@
 {
-  "name": "H_test_conv",
+  "name": "al_test_conv",
   "structures": "structures-360K.txt",
   "work_dir": "datasets/al",
   "openmx": {
@@ -11,7 +11,7 @@
     "init_mixing_weight": 0.3,
     "max_mixing_weight": 0.8,
     "detailed_output": true,
-    "step_output": ["h", "dm", "rho", "eigen", "e", "f"],
+    "step_output": ["h","eigen", "dm", "rho"],
     "step1_mix_h": false
   },
   "steps": [
@@ -22,37 +22,25 @@
     {
       "name": "infer",
       "type": "deeph",
-      "model": "../models/albatross-exp40k/model"
+      "model": "../models/albatross-expt60k-muon-3000epoch/model"
     },
     {
-      "name": "e6",
-      "type": "scf",
+      "name": "diag",
+      "type": "scf-restart",
       "scf_criterion": 1e-06,
+      "max_iter": 1,
+      "step1_mix_h": true,
+      "detailed_output": true,
+      "step_output": ["h", "eigen", "dm", "rho", "e", "f"],
       "startpulay": 3,
       "mixing_history": 30,
       "init_from": "deeph"
     },
     {
-      "name": "e7",
-      "type": "scf",
-      "scf_criterion": 1e-07,
-      "startpulay": 6,
-      "mixing_history": 30,
-      "init_from": "prev"
-    },
-    {
-      "name": "e8",
-      "type": "scf",
-      "scf_criterion": 1e-08,
-      "startpulay": 6,
-      "mixing_history": 30,
-      "init_from": "prev"
-    },
-    {
-      "name": "e9",
-      "type": "scf",
-      "scf_criterion": 1e-09,
-      "startpulay": 6,
+      "name": "e6",
+      "type": "scf-restart",
+      "scf_criterion": 1e-06,
+      "startpulay": 3,
       "mixing_history": 30,
       "init_from": "prev"
     }

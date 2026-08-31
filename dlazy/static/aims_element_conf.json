@@ -1,0 +1,254 @@
+{
+  "tight": {
+    "species_root": "defaults_2020/tight",
+    "k_grid_density": 80,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  },
+  "tight_no_fg": {
+    "species_root": "defaults_2020/tight_no_fg",
+    "k_grid_density": 80,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  },
+  "intermediate": {
+    "species_root": "defaults_2020/intermediate",
+    "k_grid_density": 80,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  },
+  "really_tight": {
+    "species_root": "defaults_2020/really_tight",
+    "k_grid_density": 80,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  },
+  "light": {
+    "species_root": "defaults_2020/light",
+    "k_grid_density": 60,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  },
+  "light_tgrid": {
+    "species_root": "defaults_2020/light_tgrid",
+    "k_grid_density": 60,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  },
+  "light_spd": {
+    "species_root": "defaults_2020/light_spd",
+    "k_grid_density": 60,
+    "scf": {
+      "pbe": {
+        "occupation_type": "gaussian 0.10",
+        "mixer": "pulay",
+        "n_max_pulay": 8,
+        "charge_mix_param": 0.02,
+        "sc_accuracy_eev": "1E-1",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-2",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": false
+      },
+      "hse": {
+        "occupation_type": "gaussian 0.26",
+        "mixer": "pulay",
+        "n_max_pulay": 10,
+        "charge_mix_param": 0.01,
+        "sc_accuracy_eev": "1E-2",
+        "sc_accuracy_etot": "1E-5",
+        "sc_accuracy_rho": "1E-3",
+        "sc_iter_limit": 300,
+        "relativistic": "atomic_zora scalar",
+        "basis_threshold": "1e-5",
+        "override_kgrid_checks": true,
+        "periodic_hf": true,
+        "hf_coulomb_threshold": "1e-06",
+        "hf_screening_threshold": "1e-06"
+      }
+    }
+  }
+}

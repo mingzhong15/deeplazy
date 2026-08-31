@@ -1,0 +1,46 @@
+### overall
+{% if FUNCTIONAL == 'HSE' %}
+  xc                   hse06 0.11
+  hse_unit             {{ HSE_UNIT | default('bohr') }}
+  hybrid_xc_coeff      0.25
+{% elif FUNCTIONAL == 'PBE' %}
+  xc                   pbe
+{% endif %}
+  relativistic         {{ RELATIVISTIC }}
+{% if PERIODIC %}
+  k_grid               {{ KGRID }}
+{% endif %}
+  basis_threshold      {{ BASIS_THRESHOLD }}
+  override_illconditioning .true.
+  override_kgrid_checks {{ OVERRIDE_KGRID_CHECKS }}
+
+{% if PERIODIC_HF %}
+  periodic_hf coulomb_threshold {{ HF_COULOMB_THRESHOLD }}
+  periodic_hf screening_threshold {{ HF_SCREENING_THRESHOLD }}
+{% endif %}
+
+### SCF
+  occupation_type   {{ OCCUPATION_TYPE }}
+  mixer             {{ MIXER }}
+  # n_max_pulay       {{ MAX_PULAY }}
+  charge_mix_param  {{ CHARGE_MIX_PARAM }}
+  # sc_accuracy_eev   {{ SC_ACC_EEV }}
+  sc_accuracy_etot  {{ SC_ACC_ETOT }}
+  sc_accuracy_rho   {{ SC_ACC_RHO }}
+  sc_iter_limit     {{ SC_ITER_LIMIT }}
+
+{% if RESTART_MODE == 'elsi' %}
+### continue calculation
+  elsi_restart read
+{% elif RESTART_MODE == 'warmstart' %}
+### continue calculation
+  use_deepx_warmstart .true.
+{% endif %}
+
+{% if OUTPUT == 'rs_matrices' %}
+### output
+  output_rs_matrices  plain
+{% elif OUTPUT == 'hs_matrices' %}
+### output
+  output {{ OUTPUT_PREFIX | default('h_s_matrices') }}
+{% endif %}

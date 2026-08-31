@@ -8,6 +8,7 @@ import numpy as np
 from dpdispatcher import Task
 
 from . import register_step
+from .base import Step
 from .. import config
 from .. import utils
 from ..utils import resolve_backward_files
@@ -67,11 +68,11 @@ def generate_infer_toml(*, inputs_dir, outputs_dir, model_dir,
             "graph": {
                 "dataset_name": workflow_name.upper(),
                 "graph_type": "HS",
-                "storage_type": "disk",
-                "disk_shards_num": 1,
+                "storage_type": deeph.get("storage_type", "disk"),
+                "disk_shards_num": deeph.get("disk_shards_num", 1),
                 "disk_shards_indices": [],
-                "disk_mem_buffer_size": 2048,
-                "parallel_num": -1,
+                "disk_mem_buffer_size": deeph.get("disk_mem_buffer_size", 2048),
+                "parallel_num": deeph.get("graph_parallel_num", -1),
                 "only_save_graph": False,
             },
         },
@@ -96,16 +97,11 @@ def generate_infer_toml(*, inputs_dir, outputs_dir, model_dir,
 # ── Step ──────────────────────────────────────────────────────────────────────
 
 @register_step("deeph")
-class DeepHStep:
-    name: str = ""
-    type: str = "deeph"
-
-    def __init__(self, defn, param, mcfg, ctx):
-        self.defn = defn
-        self.param = param
-        self.mcfg = mcfg
-        self.ctx = ctx
-        self.name = defn["name"]
+class DeepHStep(Step):
+    type = "deeph"
+    software_section = "infer"
+    stdout_file = "infer.out"
+    runner_mode = "single"
 
     def _resolve(self, key):
         val = self.defn.get(key)
@@ -139,8 +135,16 @@ class DeepHStep:
         deeph = self.mcfg.get("infer", {})
         executable = deeph.get("executable", "deepx")
 
+        if "/" in executable and not Path(executable).is_file():
+            raise FileNotFoundError(
+                f"infer: executable not found: {executable}"
+            )
+
         infer_dir = work_dir / "inference"
-        outputs_dir = infer_dir / "outputs"
+        # Per-step outputs root: parallel hbench runs (different models) share
+        # work_dir; a single shared outputs/ root lets find_latest_deeph_dir
+        # hand model A inference to model B diag steps (observed cross-poison).
+        outputs_dir = infer_dir / f"outputs_{self.name}"
         outputs_dir.mkdir(parents=True, exist_ok=True)
 
         force = self.defn.get("force", False)
@@ -181,31 +185,55 @@ class DeepHStep:
                     return []
 
         local_inputs = infer_dir / "inputs"
+        # 重新推理时清理旧的 graph cache，避免 deepx 复用过期数据
+        graph_dir = local_inputs / "graph"
+        if graph_dir.exists():
+            shutil.rmtree(graph_dir, ignore_errors=True)
         local_dft = local_inputs / "dft"
         structures = utils.read_structures(self.param["structures"])
 
         local_inputs.mkdir(parents=True, exist_ok=True)
+        local_dft.mkdir(parents=True, exist_ok=True)
 
-        tmp = local_dft.parent / ".dft_tmp"
-        shutil.rmtree(tmp, ignore_errors=True)
-        tmp.mkdir(parents=True)
+        # Idempotent build: only materialize per-sid dirs that lack any of
+        # the required files. Existing complete dirs are reused as-is.
+        required_files = ("POSCAR", "overlap.h5", "info.json", "hamiltonian.h5")
+        inp = self._resolve("inputs_dir")
 
         built = 0
+        n_reused = 0
         for sid, poscar in structures:
-            struct_dir = tmp / sid
+            struct_dir = local_dft / sid
+
+            if all((struct_dir / n).exists() for n in required_files):
+                n_reused += 1
+                continue
 
             olp_dir = work_dir / "restart" / "olp" / sid
-            if not (olp_dir / "overlap.h5").exists():
+            has_olp = (olp_dir / "overlap.h5").exists()
+            if not has_olp and inp:
+                has_olp = (Path(inp) / sid / "overlap.h5").exists()
+            if not has_olp:
                 print(f"  WARNING: no OLP output for {sid}, skipping inference input")
                 continue
 
             struct_dir.mkdir(parents=True, exist_ok=True)
-            (struct_dir / "POSCAR").symlink_to(Path(poscar).resolve())
+
+            poscar_link = struct_dir / "POSCAR"
+            if not poscar_link.exists():
+                poscar_link.symlink_to(Path(poscar).resolve())
 
             for name in ("overlap.h5", "info.json"):
+                target = struct_dir / name
+                if target.exists():
+                    continue
                 src = olp_dir / name
+                if not src.exists() and inp:
+                    alt = Path(inp) / sid / name
+                    if alt.exists():
+                        src = alt
                 if src.exists():
-                    (struct_dir / name).symlink_to(src)
+                    target.symlink_to(src)
 
             ham_path = struct_dir / "hamiltonian.h5"
             if not ham_path.exists() and (struct_dir / "overlap.h5").exists():
@@ -222,23 +250,7 @@ class DeepHStep:
 
             built += 1
 
-        inp = self._resolve("inputs_dir")
-        if inp:
-            for sid, _ in structures:
-                for name in ("overlap.h5", "info.json"):
-                    target = tmp / sid / name
-                    if not target.exists():
-                        alt = Path(inp) / sid / name
-                        if alt.exists():
-                            target.symlink_to(alt)
-
-        shutil.rmtree(local_dft, ignore_errors=True)
-        local_dft.mkdir(parents=True, exist_ok=True)
-        for d in tmp.iterdir():
-            d.rename(local_dft / d.name)
-        shutil.rmtree(tmp, ignore_errors=True)
-
-        print(f"  build inputs: {local_dft} ({built} structures)")
+        print(f"  build inputs: {local_dft} ({built} built, {n_reused} reused)")
 
         model_dir = self._resolve("model")
         if model_dir is None:
@@ -246,14 +258,25 @@ class DeepHStep:
             return []
 
         toml_text = self._get_infer_toml(work_dir, local_inputs, outputs_dir, model_dir)
-        task_toml = work_dir / "_infer.toml"
+        # Per-step toml: parallel hbench runs in one work_dir overwrite
+        # each other mid-write otherwise (TOMLDecodeError).
+        toml_name = f"_infer_{self.name}.toml"
+        task_toml = work_dir / toml_name
         task_toml.write_text(toml_text)
-        print(f"  gen: _infer.toml (model={model_dir})")
+        print(f"  gen: {toml_name} (model={model_dir})")
 
-        forward = ["_infer.toml"]
+        forward = [toml_name]
+
+        cmd = f"{executable} {toml_name}" if Path(executable).name.startswith("deeph") \
+            else f"{executable} infer {toml_name}"
+
+        env = deeph.get("env", {})
+        if env:
+            exports = " && ".join(f'export {k}="{v}"' for k, v in env.items())
+            cmd = f"{exports} && {cmd}"
 
         tasks = [Task(
-            command=f"{executable} infer _infer.toml",
+            command=cmd,
             task_work_path=".",
             forward_files=forward,
             backward_files=resolve_backward_files(self.mcfg, "infer", INFER_BACKWARD_FILES),
@@ -262,10 +285,27 @@ class DeepHStep:
         return tasks
 
     def collect(self):
-        outputs_dir = Path(self.param["work_dir"]) / "inference" / "outputs"
+        outputs_dir = Path(self.param["work_dir"]) / "inference" / f"outputs_{self.name}"
         latest = config.find_latest_deeph_dir([str(outputs_dir)])
         if latest:
             self.ctx["_deeph_dir"] = latest
+            # Persist the binding step-name -> deeph_dir in record.dlazy so
+            # downstream scf-restart steps can resolve THIS step's inference
+            # across sessions (shared outputs dir holds multiple models).
+            try:
+                import json as _json
+                record_path = Path(self.param["_base"]) / "record.dlazy"
+                rec = {}
+                if record_path.exists():
+                    rec = _json.loads(record_path.read_text())
+                entry = rec.get(self.name, {})
+                if not isinstance(entry, dict):
+                    entry = {}
+                entry["deeph_dir"] = latest
+                rec[self.name] = entry
+                record_path.write_text(_json.dumps(rec, indent=2) + "\n")
+            except Exception as e:
+                print(f"  WARNING: could not persist deeph_dir to record: {e}")
             structures = utils.read_structures(self.param["structures"])
             done = len(list(Path(latest).iterdir())) if Path(latest).is_dir() else 0
             utils.print_progress_bar(done, len(structures), self.name)

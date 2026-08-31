@@ -70,10 +70,19 @@ class ParseVaspPoscar:
         self._structure = s
 
     def get_ibz(self):
+        dummy = {"kpoints": {"\\Gamma": np.array([0., 0., 0.])}, "path": [["\\Gamma", "\\Gamma"]]}
+        # HighSymmKpath can hang for minutes on 2D/slab cells; OLP/SCF only need kgrid.
+        if float(self._structure.lattice.c) > 12.0:
+            class _DummyIBZ:
+                pass
+            ibz = _DummyIBZ()
+            ibz.kpath = dummy
+            ibz._kpath = dummy
+            return ibz
         from pymatgen.symmetry.bandstructure import HighSymmKpath
         ibz = HighSymmKpath(self._structure)
         if ibz.kpath is None:
-            ibz._kpath = {'kpoints': {'\\Gamma': np.array([0., 0., 0.])}, 'path': [['\\Gamma', '\\Gamma']]}
+            ibz._kpath = dummy
         return ibz
 
     def get_reciprocal_lattice(self):
@@ -254,6 +263,13 @@ class GetElementsConf:
 
 class OpenMXGenerator:
     def __init__(self, data_path, niggli=True, prim=True):
+        """niggli/prim control ParsePoscar regularize_structure: with the
+        defaults (True/True) symmetric input structures get standardized to
+        the conventional setting, which can CHANGE basis, origin, atom order
+        and even the supercell tiling (e.g. 5x5 -> sqrt5xsqrt5 rotated).
+        Callers that need the rendered openmx_in.dat to match the input
+        POSCAR bit-for-bit (graph/overlap consistency) should pass
+        niggli=False, prim=False."""
         self.data_path = data_path
         self.poscar_conf = {"niggli": niggli, "prim": prim}
         self._script_dir = Path(__file__).parent / "static"
@@ -268,7 +284,10 @@ class OpenMXGenerator:
                  mixing_history=30, startpulay=3,
                  init_mixing_weight=0.3, max_mixing_weight=0.8,
                  detailed_output=False, step1_mix_h=False,
-                 step_output=None):
+                 step_output=None,
+                 gauge_align_edm=False, force_component=False,
+                 h_pred_delta=False,
+                 hs_fileout=True, kgrid=None):
         with open(poscar_path) as f:
             poscar_content = f.read()
 
@@ -281,7 +300,10 @@ class OpenMXGenerator:
 
         kpts = GenOpenMXKpoints(info['poscar_spec'])
         kpts.auto_mp(80)
-        kgrid = kpts.out()
+        kg_out = kpts.out()
+        if kgrid is not None:
+            kg_out = {'kpts': [int(kgrid[0]), int(kgrid[1]), int(kgrid[2])]}
+        kgrid = kg_out
 
         kpts = GenOpenMXKpoints(info['poscar_spec'])
         kpts.auto_path_bulk(20)
@@ -340,6 +362,7 @@ class OpenMXGenerator:
             'BAND': True,
             'Band_Nkpath': str(len(kpath_lines)),
             'Block_Band_kpath': "\n".join(kpath_lines),
+            'HS_fileout': 'On' if hs_fileout else 'Off',
         }
 
         os.makedirs(output_dir, exist_ok=True)
@@ -359,13 +382,20 @@ class OpenMXGenerator:
             extra.append("scf.DetailedOutput     Off")
         if step1_mix_h:
             extra.append("scf.Step1MixH     On")
+        if gauge_align_edm:
+            extra.append("scf.GaugeAlignEDM     On")
+        if force_component:
+            extra.append("scf.ForceComponent     On")
+        if h_pred_delta:
+            extra.append("scf.HPredDelta     On")
         if extra:
+            # Append extra keywords at END of file. Inserting before MD.Type
+            # puts them before block keywords (<Band.kpath> ...), and openmx
+            # stops parsing keywords at the first block — silently dropping
+            # them (observed: scf.GaugeAlignEDM ignored, forces stayed
+            # gauge-contaminated). July runs appended at EOF and worked.
             extra_block = "\n".join(extra) + "\n"
-            marker = "MD.Type"
-            if marker in content:
-                content = content.replace(marker, extra_block + marker, 1)
-            else:
-                content += "\n" + extra_block
+            content = content.rstrip("\n") + "\n" + extra_block
 
         with open(os.path.join(output_dir, "openmx_in.dat"), 'w') as f:
             f.write(content)

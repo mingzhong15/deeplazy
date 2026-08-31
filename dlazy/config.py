@@ -13,32 +13,58 @@ def load_param(path):
             param[key] = str((base / param[key]).resolve())
     wd = param.get("work_dir")
     if wd:
-        param["_work_dir_rel"] = wd
         param["work_dir"] = str((base / wd).resolve())
-    dm = param.get("deeph_model")
-    if dm:
-        param["deeph_model"] = str((base / dm).resolve())
     param["_base"] = str(base)
+    param.setdefault("mode", "easy")
+    if param["mode"] not in ("easy", "massive"):
+        raise ValueError(f"Unknown mode: {param['mode']!r}, must be 'easy' or 'massive'")
     return param
 
 
 def load_machine(path):
+    """Load machine.json in easy mode (uses batch_type as-is)."""
+    return _load_machine(path, massive=False)
+
+
+def load_machine_massive(path):
+    """Load machine.json for massive mode (forces SlurmJobArray, sets
+    resources.kwargs.slurm_job_size=1).
+
+    SlurmJobArray is a dpdispatcher built-in (registered via
+    __init_subclass__). Each Task becomes one array element; dlazy steps
+    build one Task per K-structure manifest, so 1 array element runs K
+    structures via dlazy/_runner.py.
+    """
+    return _load_machine(path, massive=True)
+
+
+def _load_machine(path, massive=False):
     with open(path) as f:
         cfg = json.load(f)
     base = Path(path).resolve().parent
-    machine = Machine.load_from_dict(cfg["machine"])
-    resources = Resources.load_from_dict(cfg["resources"])
+
+    machine_dict = dict(cfg["machine"])
+    if massive:
+        machine_dict["batch_type"] = "SlurmJobArray"
+    machine = Machine.load_from_dict(machine_dict)
+
+    res_dict = dict(cfg["resources"])
+    if massive:
+        res_dict.setdefault("kwargs", {})
+        res_dict["kwargs"].setdefault("slurm_job_size", 1)
+    resources = Resources.load_from_dict(res_dict)
 
     mcfg = {}
-    for section in ("olp", "infer", "fp"):
+    for section in ("olp", "infer", "fp", "aims", "deeph"):
         sec = dict(cfg.get(section, {}))
-        for key in ("executable", "data_path", "infer_toml"):
+        for key in ("executable", "data_path", "species_defaults", "infer_toml"):
             if key in sec:
                 sec[key] = str((base / sec[key]).resolve())
         mcfg[section] = sec
 
     mcfg["backward_files"] = cfg.get("backward_files", [])
     mcfg["job_name_prefix"] = cfg.get("job_name_prefix")
+    mcfg["massive"] = dict(cfg.get("massive", {}))
 
     return machine, resources, mcfg
 
@@ -57,8 +83,22 @@ def find_latest_deeph_dir(search_dirs):
 
 
 def resolve_openmx_generator():
+    from dlazy.generator import OpenMXGenerator as Gen
+    return Gen
+
+
+def resolve_aims_generator():
     try:
-        from dlazy.generator import OpenMXGenerator as Gen
+        from dlazy.aims_generator import AimsGenerator as Gen
     except ImportError:
         Gen = None
     return Gen
+
+
+def resolve_generator(name):
+    """Resolve a calculator generator class by name (e.g. 'openmx', 'aims')."""
+    if name == "openmx":
+        return resolve_openmx_generator()
+    if name == "aims":
+        return resolve_aims_generator()
+    return None
